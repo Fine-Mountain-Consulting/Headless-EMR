@@ -1,0 +1,57 @@
+{
+  "$comment": "What the EMR screens use from the customer's Knack app, by Knack object and field NAME (keys differ between copies of a template). `entities` are required: sync fails without them. Renames are absorbed by the slug lock. Fields not listed here still appear in the generic screens wherever a Knack page shows them.",
+  "template": "emr",
+  "roles": {
+    "patient": "Patient",
+    "doctor": "Doctor",
+    "nurse": "Nurse",
+    "staff": "Front & Back Office Staff",
+    "manager": "Office Manager",
+    "admin": "Practice Owner"
+  },
+  "entities": {
+    "Patient": ["Name", "Email", "Phone", "Birthdate", "Address", "Emergency Contact Name", "Emergency Contact Phone", "Emergency Contact Relationship"],
+    "Doctor": ["Name", "Email"],
+    "Nurse": ["Name", "Email"],
+    "Front & Back Office Staff": ["Name", "Email"],
+    "Office Manager": ["Name", "Email"],
+    "Practice Owner": ["Name", "Email"],
+    "Appointments": ["Date/Time", "Patient", "Doctor"],
+    "Appointment Notes": ["Symptoms", "Date", "Doctor", "Medical Code", "Diagnosis", "Treatment Plan", "Follow-Up Instructions", "Labs Requested", "Appointment"],
+    "Medical Codes": ["Medical Code", "Code Description", "Short Description", "Code Type"],
+    "Prescriptions": ["Name", "Patient", "Date Ordered", "Dose", "Frequency", "Doctor"],
+    "Lab Reports": ["Type", "Date", "Results", "Patient", "Doctor"],
+    "Allergies": ["Name", "Onset Date", "Symptoms", "Patient"],
+    "Vaccinations": ["Vaccination Name", "Date", "Patient"],
+    "Family History": ["Family Member Name", "Family Member Relationship", "Issue", "Date of Issue", "Patient"],
+    "Messages": ["Message", "Date/Time", "Patient", "Sender"]
+  },
+  "optional": {},
+  "features": {
+    "$comment": "Abilities the headless app adds that the stock Knack template has no page for. Each is OFF until a Practice Owner switches it on (Administration > Overview > Portal features). Grants are always limited to the signed-in user's own records, and show in the Access map as \"Portal feature\". Everything else comes from the Knack pages.",
+    "patient-health-record": {
+      "title": "Patients see their health record",
+      "description": "Patients see their own allergies, vaccinations and family history. In the Knack template only clinicians and the office see them.",
+      "grants": [
+        { "role": "patient", "entity": "Allergies", "actions": ["read"], "own": "Patient", "fields": ["Name", "Onset Date", "Symptoms"] },
+        { "role": "patient", "entity": "Vaccinations", "actions": ["read"], "own": "Patient", "fields": ["Vaccination Name", "Date"] },
+        { "role": "patient", "entity": "Family History", "actions": ["read"], "own": "Patient", "fields": ["Family Member Name", "Family Member Relationship", "Issue", "Date of Issue", "Living "] }
+      ]
+    },
+    "patient-profile": {
+      "title": "Patients keep their profile up to date",
+      "description": "Patients see their own demographics and update their phone, address and emergency contact. The Knack template has no patient profile page.",
+      "grants": [
+        { "role": "patient", "entity": "Patient", "actions": ["read"], "own": "self", "fields": ["Name", "Email", "Phone", "Birthdate", "Address", "Gender at Birth", "Gender Identity", "Emergency Contact Name", "Emergency Contact Phone", "Emergency Contact Relationship"] },
+        { "role": "patient", "entity": "Patient", "actions": ["update"], "own": "self", "fields": ["Phone", "Address", "Emergency Contact Name", "Emergency Contact Phone", "Emergency Contact Relationship"] }
+      ]
+    },
+    "doctor-labs": {
+      "title": "Doctors record lab results",
+      "description": "Doctors add and update lab reports they order, from a patient's chart. In the Knack template only the office adds lab reports.",
+      "grants": [
+        { "role": "doctor", "entity": "Lab Reports", "actions": ["read", "create", "update"], "own": "Doctor", "fields": ["Type", "Date", "Results", "Patient"] }
+      ]
+    }
+  }
+}
