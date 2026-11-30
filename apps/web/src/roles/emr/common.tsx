@@ -20,19 +20,18 @@ import {
   PencilSquareIcon,
   PhoneIcon,
   PlusIcon,
-  UserGroupIcon,
 } from '@heroicons/react/24/outline';
-import { Button, cx, PageHeader, SearchInput, Tabs } from '../../ui';
+import { Button, cx, PageHeader, Tabs } from '../../ui';
 import { useSession } from '../../lib/session';
 import { asName, asText, rangeEnd, refId, refName, useCreate, useList, useRecord, type ListParams, type Rec } from '../../lib/records';
 import { entityOf, parentFieldFor, useSchema, type EntityInfo, type Schema } from '../../lib/schema';
 import { age, formatDate, formatDateLong, formatDateTime, formatRange, formatTime, isPast, minutesBetween, todayKey, toWallClock } from '../../lib/format';
-import { useDebounced, useTitle } from '../../lib/hooks';
+import { useTitle } from '../../lib/hooks';
 import { RecordFields, RecordForm } from '../../components/fields';
 import { CreateDrawer, RecordDrawer } from '../../components/RecordDrawer';
 import { EntityTable } from '../../components/EntityTable';
 import { Avatar, Empty, InlineError, Page, Panel, Section, SkeletonRows, useToast } from '../../components/ui';
-import { AppointmentRow, Row, apptEnd, splitAppointments } from '../shared/cards';
+import { Row, apptEnd } from '../shared/cards';
 import { ScheduleCalendar, type CalendarView, type TimedEvent } from '../shared/Calendar';
 import { DetailList, singular } from '../shared/common';
 import { NotAvailable } from '../shared/EntityPages';
@@ -74,7 +73,7 @@ export const SchedulePage = ({ base, title = 'Schedule', mine }: { base: string;
   const toast = useToast();
   const list = useAppointments(`${base.slice(1)}-schedule`);
   const create = useCreate(APPTS);
-  const [mode, setMode] = useState<'calendar' | 'list'>('calendar');
+  const [mode, setMode] = useState<'calendar' | 'table'>('calendar');
   const [view, setView] = useState<CalendarView>('week');
   const [date, setDate] = useState(todayKey());
   const [adding, setAdding] = useState(false);
@@ -91,8 +90,6 @@ export const SchedulePage = ({ base, title = 'Schedule', mine }: { base: string;
       })),
     [records, mine],
   );
-  const { upcoming } = splitAppointments(records);
-
   if (!schema) return null;
   if (!entity?.can.read || !entity.listable) return <NotAvailable />;
   const canAdd = entity.can.create && entity.createFields.length > 0;
@@ -104,7 +101,7 @@ export const SchedulePage = ({ base, title = 'Schedule', mine }: { base: string;
         actions={
           <div className="flex flex-wrap gap-2">
             <div className="inline-flex rounded-xl bg-steel-100 p-1">
-              {(['calendar', 'list'] as const).map((v) => (
+              {(['calendar', 'table'] as const).map((v) => (
                 <button
                   key={v}
                   type="button"
@@ -113,7 +110,7 @@ export const SchedulePage = ({ base, title = 'Schedule', mine }: { base: string;
                   className={cx('flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium', mode === v ? 'bg-white shadow-sm' : 'text-steel-600')}
                 >
                   {v === 'calendar' ? <CalendarDaysIcon className="h-4 w-4" /> : <ListBulletIcon className="h-4 w-4" />}
-                  {v === 'calendar' ? 'Calendar' : 'Upcoming'}
+                  {v === 'calendar' ? 'Calendar' : 'Table'}
                 </button>
               ))}
             </div>
@@ -128,16 +125,15 @@ export const SchedulePage = ({ base, title = 'Schedule', mine }: { base: string;
       {list.error && <InlineError error={list.error} onRetry={() => void list.refetch()} />}
       {mode === 'calendar' ? (
         <ScheduleCalendar view={view} onViewChange={setView} date={date} onDateChange={setDate} events={events} loading={list.isLoading} onEventClick={(id) => navigate(`${base}/appointments/${id}`)} />
-      ) : list.isLoading ? (
-        <SkeletonRows rows={5} />
-      ) : upcoming.length === 0 ? (
-        <Empty icon={<CalendarDaysIcon className="h-6 w-6" />} title="No upcoming appointments" />
       ) : (
-        <Panel>
-          {upcoming.map((a) => (
-            <AppointmentRow key={a.id} appt={a} showPatient showDoctor={!mine} onOpen={() => navigate(`${base}/appointments/${a.id}`)} />
-          ))}
-        </Panel>
+        <EntityTable
+          entity={entity}
+          columns={['dateTime', 'patient', 'doctor'].filter((c) => entity.readFields.includes(c))}
+          defaultSort={{ field: 'dateTime', order: 'desc' }}
+          onOpen={(r) => navigate(`${base}/appointments/${r.id}`)}
+          emptyTitle="No appointments"
+          source={`${base.slice(1)}-schedule-table`}
+        />
       )}
       <CreateDrawer open={adding} onClose={() => setAdding(false)} title="New appointment">
         <RecordForm
@@ -311,52 +307,22 @@ export const PatientsPage = ({ base }: { base: string }) => {
   const toast = useToast();
   const create = useCreate(PATIENT);
   const [adding, setAdding] = useState(false);
-  const [search, setSearch] = useState('');
-  const q = useDebounced(search, 300);
-  const list = useList(PATIENT, { rows: 200, sort: 'name', order: 'asc', q, source: `${base.slice(1)}-patients` }, Boolean(entity?.can.read && entity.listable));
   if (!schema) return null;
   if (!entity?.can.read || !entity.listable) return <NotAvailable />;
-  const records = list.data?.records ?? [];
   const canAdd = entity.can.create && entity.createFields.length > 0;
   return (
     <Page>
-      <PageHeader
-        title="Patients"
-        description={list.data ? `${list.data.total} patient${list.data.total === 1 ? '' : 's'}` : undefined}
-        actions={
-          canAdd ? (
-            <Button variant="primary" icon={<PlusIcon className="h-4 w-4" />} onClick={() => setAdding(true)}>
-              New patient
-            </Button>
-          ) : undefined
-        }
+      <PageHeader title="Patients" description="Open a patient to see their chart." />
+      <EntityTable
+        entity={entity}
+        columns={['name', 'birthdate', 'phone', 'email', 'address'].filter((c) => entity.readFields.includes(c))}
+        defaultSort={{ field: 'name', order: 'asc' }}
+        onOpen={(r) => navigate(`${base}/patients/${r.id}`)}
+        onCreate={canAdd ? () => setAdding(true) : undefined}
+        createLabel="New patient"
+        emptyTitle="No patients yet"
+        source={`${base.slice(1)}-patients`}
       />
-      <SearchInput value={search} onChange={setSearch} placeholder="Search by name…" className="max-w-md" />
-      {list.isLoading ? (
-        <SkeletonRows rows={6} />
-      ) : list.error ? (
-        <InlineError error={list.error} onRetry={() => void list.refetch()} />
-      ) : records.length === 0 ? (
-        <Empty icon={<UserGroupIcon className="h-6 w-6" />} title={q ? `No patients match “${q}”` : 'No patients yet'} />
-      ) : (
-        <Panel>
-          {records.map((p) => {
-            const name = personName(p.name) || 'Patient';
-            const a = age(p.birthdate);
-            return (
-              <Row key={p.id} onClick={() => navigate(`${base}/patients/${p.id}`)}>
-                <Avatar name={name} />
-                <div className="min-w-0 flex-1">
-                  <p className="truncate font-medium text-steel-900">{name}</p>
-                  <p className="truncate text-sm text-steel-500">
-                    {[a !== null ? `${a} yrs` : '', asText(p.birthdate) && `Born ${formatDate(p.birthdate)}`, asText(p.phone), asText(p.email)].filter(Boolean).join(' · ')}
-                  </p>
-                </div>
-              </Row>
-            );
-          })}
-        </Panel>
-      )}
       <CreateDrawer open={adding} onClose={() => setAdding(false)} title="New patient">
         <RecordForm
           entity={entity}

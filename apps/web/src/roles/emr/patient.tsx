@@ -4,7 +4,7 @@
  * pages), plus their health record and profile when an owner switches those
  * features on.
  */
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   BeakerIcon,
@@ -16,15 +16,15 @@ import {
 } from '@heroicons/react/24/outline';
 import { Button, PageHeader } from '../../ui';
 import { useSession } from '../../lib/session';
-import { asText, refName, useList, useUpdate, type Rec } from '../../lib/records';
+import { asText, refName, useList, useUpdate } from '../../lib/records';
 import { entityOf, useSchema } from '../../lib/schema';
 import { age, firstName, formatDate, formatDateLong, formatTimeRange, greeting, relative } from '../../lib/format';
 import { useTitle } from '../../lib/hooks';
 import { RecordFields, RecordForm } from '../../components/fields';
 import { RecordDrawer } from '../../components/RecordDrawer';
+import { EntityTable } from '../../components/EntityTable';
 import { Avatar, Empty, InlineError, Page, Panel, Section, SkeletonRows, TextLink, useToast } from '../../components/ui';
-import { AppointmentRow, IconBubble, Row, apptEnd, splitAppointments } from '../shared/cards';
-import { GroupedByMonth, Segmented } from '../shared/common';
+import { IconBubble, Row, apptEnd, splitAppointments } from '../shared/cards';
 import { AccountSettings } from '../shared/Account';
 import { NotAvailable } from '../shared/EntityPages';
 import { APPTS, MESSAGES, PATIENT, personName, useAppointments } from './common';
@@ -159,90 +159,45 @@ export const PatientHome = () => {
 export const PatientAppointments = () => {
   useTitle('Appointments');
   const { data: schema } = useSchema();
+  const entity = entityOf(schema, APPTS);
   const navigate = useNavigate();
-  const list = useAppointments('patient-appointments');
-  const [tab, setTab] = useState<'upcoming' | 'past'>('upcoming');
-  const { upcoming, past } = useMemo(() => splitAppointments(list.data?.records ?? []), [list.data]);
   if (!schema) return null;
-  if (!can(schema, APPTS)) return <NotAvailable />;
-  const shown = tab === 'upcoming' ? upcoming : past;
+  if (!entity?.can.read || !entity.listable) return <NotAvailable />;
   return (
     <Page>
-      <PageHeader title="Appointments" description="Your visits, and the notes your doctor wrote after each one. To book or change a visit, call the practice." />
-      <Segmented
-        label="Appointments"
-        value={tab}
-        onChange={setTab}
-        options={[
-          { id: 'upcoming', label: 'Upcoming', count: upcoming.length },
-          { id: 'past', label: 'Past', count: past.length },
-        ]}
+      <PageHeader title="Appointments" description="Your visits. Open one to read the notes your doctor wrote. To book or change a visit, call the practice." />
+      <EntityTable
+        entity={entity}
+        columns={['dateTime', 'doctor'].filter((c) => entity.readFields.includes(c))}
+        defaultSort={{ field: 'dateTime', order: 'desc' }}
+        onOpen={(r) => navigate(`/patient/appointments/${r.id}`)}
+        emptyTitle="No appointments yet"
+        source="patient-appointments"
       />
-      {list.isLoading ? (
-        <SkeletonRows rows={4} />
-      ) : list.error ? (
-        <InlineError error={list.error} onRetry={() => void list.refetch()} />
-      ) : shown.length === 0 ? (
-        <Empty icon={<CalendarDaysIcon className="h-6 w-6" />} title={tab === 'upcoming' ? 'No upcoming appointments' : 'No past appointments'} />
-      ) : (
-        <GroupedByMonth records={shown} dateKey="dateTime" render={(a) => <AppointmentRow key={a.id} appt={a} onOpen={() => navigate(`/patient/appointments/${a.id}`)} />} />
-      )}
     </Page>
   );
 };
 
-/** A simple list page over one of the patient's own tables. */
-const OwnList = ({
-  slug,
-  title,
-  description,
-  icon: Icon,
-  sort,
-  primary,
-  secondary,
-  empty,
-}: {
-  slug: string;
-  title: string;
-  description: string;
-  icon: typeof HeartIcon;
-  sort: string;
-  primary: (r: Rec) => string;
-  secondary: (r: Rec) => string;
-  empty: string;
-}) => {
+/** One of the patient's own tables, with the full table tools (search, filter, sort, group, columns). */
+const OwnList = ({ slug, title, description, sort, columns, empty }: { slug: string; title: string; description: string; sort: string; columns: string[]; empty: string }) => {
   useTitle(title);
   const { data: schema } = useSchema();
   const entity = entityOf(schema, slug);
   const [openId, setOpenId] = useState<string | null>(() => new URLSearchParams(window.location.search).get('open'));
-  const list = useList(slug, { rows: 500, sort, order: 'desc', source: `patient-${slug}` }, Boolean(entity?.can.read && entity.listable));
   if (!schema) return null;
   if (!entity?.can.read || !entity.listable) return <NotAvailable />;
-  const records = list.data?.records ?? [];
   return (
     <Page>
       <PageHeader title={title} description={description} />
-      {list.isLoading ? (
-        <SkeletonRows rows={4} />
-      ) : list.error ? (
-        <InlineError error={list.error} onRetry={() => void list.refetch()} />
-      ) : records.length === 0 ? (
-        <Empty icon={<Icon className="h-6 w-6" />} title={empty} />
-      ) : (
-        <GroupedByMonth
-          records={records}
-          dateKey={sort}
-          render={(r) => (
-            <Row key={r.id} onClick={() => setOpenId(r.id)}>
-              <div className="min-w-0 flex-1">
-                <p className="font-medium text-steel-900">{primary(r)}</p>
-                <p className="line-clamp-1 text-sm text-steel-500">{secondary(r)}</p>
-              </div>
-            </Row>
-          )}
-        />
-      )}
-      <RecordDrawer entity={entity} id={openId} onClose={() => setOpenId(null)} source={`patient-${slug}`} title={primary} />
+      <EntityTable
+        entity={entity}
+        columns={columns.filter((c) => entity.readFields.includes(c))}
+        defaultSort={{ field: sort, order: 'desc' }}
+        onOpen={(r) => setOpenId(r.id)}
+        emptyTitle={empty}
+        source={`patient-${slug}`}
+      />
+      <RecordDrawer entity={entity} id={openId} onClose={() => setOpenId(null)} source={`patient-${slug}`} />
     </Page>
   );
 };
@@ -252,10 +207,8 @@ export const PatientPrescriptions = () => (
     slug="prescriptions"
     title="Prescriptions"
     description="Medications your doctors have prescribed. For a refill, send a message."
-    icon={ClipboardDocumentListIcon}
     sort="dateOrdered"
-    primary={(r) => asText(r.name) || 'Prescription'}
-    secondary={(r) => [asText(r.dose), asText(r.frequency), refName(r.doctor), asText(r.dateOrdered) && `Ordered ${formatDate(r.dateOrdered)}`].filter(Boolean).join(' · ')}
+    columns={['name', 'dose', 'frequency', 'dateOrdered', 'doctor']}
     empty="No prescriptions"
   />
 );
@@ -265,67 +218,47 @@ export const PatientLabs = () => (
     slug="lab-reports"
     title="Lab results"
     description="Results from tests your doctors ordered. Questions? Send your care team a message."
-    icon={BeakerIcon}
     sort="date"
-    primary={(r) => asText(r.type) || 'Lab report'}
-    secondary={(r) => [refName(r.doctor), asText(r.results)].filter(Boolean).join(' · ')}
+    columns={['type', 'date', 'results', 'doctor']}
     empty="No lab results yet"
   />
 );
 
 /** Allergies, vaccinations and family history (portal feature "Patients see their health record"). */
+const HEALTH = [
+  { slug: 'allergies', title: 'Allergies', sort: 'onsetDate', columns: ['name', 'onsetDate', 'symptoms'] },
+  { slug: 'vaccinations', title: 'Vaccinations', sort: 'date', columns: ['vaccinationName', 'date'] },
+  { slug: 'family-history', title: 'Family history', sort: 'dateOfIssue', columns: ['familyMemberName', 'familyMemberRelationship', 'issue', 'dateOfIssue', 'living'] },
+];
+
 export const PatientHealth = () => {
   useTitle('My health');
   const { data: schema } = useSchema();
-  const sections = [
-    { slug: 'allergies', title: 'Allergies', sort: 'onsetDate', primary: (r: Rec) => asText(r.name), secondary: (r: Rec) => [asText(r.onsetDate) && `Since ${formatDate(r.onsetDate)}`, asText(r.symptoms)].filter(Boolean).join(' · ') },
-    { slug: 'vaccinations', title: 'Vaccinations', sort: 'date', primary: (r: Rec) => asText(r.vaccinationName), secondary: (r: Rec) => formatDate(r.date) },
-    {
-      slug: 'family-history',
-      title: 'Family history',
-      sort: 'dateOfIssue',
-      primary: (r: Rec) => [asText(r.issue), asText(r.familyMemberRelationship)].filter(Boolean).join(' · '),
-      secondary: (r: Rec) => [personName(r.familyMemberName), asText(r.dateOfIssue) && formatDate(r.dateOfIssue)].filter(Boolean).join(' · '),
-    },
-  ].filter((s) => can(schema, s.slug));
+  const [open, setOpen] = useState<{ slug: string; id: string } | null>(null);
+  const sections = HEALTH.flatMap((h) => {
+    const entity = entityOf(schema, h.slug);
+    return entity?.can.read && entity.listable ? [{ ...h, entity }] : [];
+  });
   if (!schema) return null;
   if (!sections.length) return <NotAvailable />;
+  const openEntity = sections.find((s) => s.slug === open?.slug)?.entity;
   return (
     <Page>
       <PageHeader title="My health" description="What your care team has on record. If something is wrong or missing, let them know." />
-      <div className="grid gap-6 lg:grid-cols-3">
-        {sections.map((s) => (
-          <HealthList key={s.slug} {...s} />
-        ))}
-      </div>
+      {sections.map((s) => (
+        <Section key={s.slug} title={s.title}>
+          <EntityTable
+            entity={s.entity}
+            columns={s.columns.filter((c) => s.entity.readFields.includes(c))}
+            defaultSort={{ field: s.sort, order: 'desc' }}
+            onOpen={(r) => setOpen({ slug: s.slug, id: r.id })}
+            emptyTitle="None recorded"
+            source={`patient-health-${s.slug}`}
+          />
+        </Section>
+      ))}
+      {openEntity && <RecordDrawer entity={openEntity} id={open?.id ?? null} onClose={() => setOpen(null)} source={`patient-health-${open?.slug}`} />}
     </Page>
-  );
-};
-
-const HealthList = ({ slug, title, sort, primary, secondary }: { slug: string; title: string; sort: string; primary: (r: Rec) => string; secondary: (r: Rec) => string }) => {
-  const list = useList(slug, { rows: 200, sort, order: 'desc', source: 'patient-health' });
-  const records = list.data?.records ?? [];
-  return (
-    <Section title={title}>
-      {list.isLoading ? (
-        <SkeletonRows rows={2} />
-      ) : list.error ? (
-        <InlineError error={list.error} onRetry={() => void list.refetch()} />
-      ) : records.length === 0 ? (
-        <Empty title="None recorded" />
-      ) : (
-        <Panel>
-          {records.map((r) => (
-            <Row key={r.id}>
-              <div className="min-w-0 flex-1">
-                <p className="font-medium text-steel-900">{primary(r) || '—'}</p>
-                {secondary(r) && <p className="text-sm text-steel-500">{secondary(r)}</p>}
-              </div>
-            </Row>
-          ))}
-        </Panel>
-      )}
-    </Section>
   );
 };
 
