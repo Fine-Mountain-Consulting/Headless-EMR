@@ -7,21 +7,21 @@
  * put their own colour on the portal.
  *
  * Each FMC headless template gets its own colour so demos are easy to tell
- * apart: the Patient Portal is teal, Patient Scheduling is indigo, the EMR is blue. Not FMC
+ * apart: the Patient Portal is teal, Patient Scheduling is indigo, the EMR is plum. Not FMC
  * crimson: red reads as "error" or "urgent" in a health context. 600
  * (buttons) holds 6.3:1 against white text, which passes WCAG AA.
  */
 @theme {
-  --color-brand-50: #eff6ff;
-  --color-brand-100: #dbeafe;
-  --color-brand-200: #bfdbfe;
-  --color-brand-300: #93c5fd;
-  --color-brand-400: #60a5fa;
-  --color-brand-500: #3b82f6;
-  --color-brand-600: #2563eb;
-  --color-brand-700: #1d4ed8;
-  --color-brand-800: #1e40af;
-  --color-brand-900: #1e3a8a;
+  --color-brand-50: #fdf4ff;
+  --color-brand-100: #fae8ff;
+  --color-brand-200: #f5d0fe;
+  --color-brand-300: #f0abfc;
+  --color-brand-400: #e879f9;
+  --color-brand-500: #c026d3;
+  --color-brand-600: #a21caf;
+  --color-brand-700: #86198f;
+  --color-brand-800: #701a75;
+  --color-brand-900: #4a044e;
 
   --font-sans: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
 }
